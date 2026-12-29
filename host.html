@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TV / Host</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
+  body { background: #1e272e; color: #fff; height: 100vh; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .panel { text-align: center; padding: 24px; max-width: 900px; width: 100%; }
+  .row { display: flex; gap: 16px; justify-content: center; margin: 20px 0; flex-wrap: wrap; }
+  .btn-mode { font-size: 48px; padding: 20px 30px; border: 4px solid transparent; border-radius: 20px; background: #2f3640; cursor: pointer; }
+  .btn-mode.active { border-color: #feca57; background: #3c4856; transform: scale(1.06); }
+  .btn-start { font-size: 32px; padding: 16px 48px; border: none; border-radius: 20px; background: #1dd1a1; color: #1e272e; font-weight: bold; cursor: pointer; margin-top: 16px; }
+  input[type=range] { width: 260px; height: 12px; }
+  .players { display: flex; gap: 16px; justify-content: center; margin: 20px 0; min-height: 80px; }
+  .p-badge { font-size: 44px; background: #353b48; padding: 10px 18px; border-radius: 16px; border: 3px solid #fff; }
+  canvas { background: #000; width: 100vw; height: 100vh; object-fit: contain; display: none; }
+  .hud-timer { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); font-size: 36px; font-weight: bold; background: rgba(0,0,0,0.6); padding: 6px 20px; border-radius: 20px; display: none; }
+</style>
+</head>
+<body>
+
+<div id="lobby" class="panel">
+  <div class="row">
+    <button class="btn-mode active" data-mode="ships">🚢</button>
+    <button class="btn-mode" data-mode="space">🛸</button>
+    <button class="btn-mode" data-mode="snowball">❄️</button>
+  </div>
+  <div style="font-size: 28px; margin: 10px 0;">
+    ⏱️ <span id="durVal">60</span> mp<br>
+    <input id="durRange" type="range" min="30" max="180" step="15" value="60">
+  </div>
+  <div class="players" id="playerList"></div>
+  <button class="btn-start" id="startBtn">▶ START</button>
+</div>
+
+<div id="timer" class="hud-timer">60</div>
+<canvas id="c" width="1280" height="720"></canvas>
+
+<div id="gameover" class="panel" style="display:none;">
+  <div id="results" class="row" style="font-size:48px;"></div>
+  <button class="btn-start" id="lobbyBtn">🔄</button>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket = io();
+socket.emit('joinHost');
+
+let selectedMode = 'ships';
+let latestState = null;
+
+document.querySelectorAll('.btn-mode').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.btn-mode').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    selectedMode = btn.dataset.mode;
+  };
+});
+
+const durRange = document.getElementById('durRange');
+const durVal = document.getElementById('durVal');
+durRange.oninput = () => durVal.textContent = durRange.value;
+
+document.getElementById('startBtn').onclick = () => {
+  socket.emit('startGame', { mode: selectedMode, duration: durRange.value });
+};
+document.getElementById('lobbyBtn').onclick = () => socket.emit('backToLobby');
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+socket.on('state', (st) => {
+  latestState = st;
+  const lobby = document.getElementById('lobby');
+  const timer = document.getElementById('timer');
+  const gameover = document.getElementById('gameover');
+
+  if (st.phase === 'lobby') {
+    lobby.style.display = 'block';
+    canvas.style.display = 'none';
+    timer.style.display = 'none';
+    gameover.style.display = 'none';
+    const list = document.getElementById('playerList');
+    list.innerHTML = Object.values(st.players)
+      .map(p => `<div class="p-badge" style="border-color:${p.mascot.color}">${p.mascot.emoji}</div>`)
+      .join('');
+  } else if (st.phase === 'playing') {
+    lobby.style.display = 'none';
+    gameover.style.display = 'none';
+    canvas.style.display = 'block';
+    timer.style.display = 'block';
+    timer.textContent = st.timeLeft;
+    drawGame(st);
+  } else if (st.phase === 'gameover') {
+    lobby.style.display = 'none';
+    canvas.style.display = 'none';
+    timer.style.display = 'none';
+    gameover.style.display = 'block';
+    const sorted = Object.values(st.players).sort((a, b) =>
+      st.mode === 'snowball' ? b.hp - a.hp : b.score - a.score
+    );
+    document.getElementById('results').innerHTML = sorted.map((p, i) =>
+      `<div class="p-badge" style="border-color:${p.mascot.color}">
+        ${i === 0 ? '👑 ' : ''}${p.mascot.emoji} ${st.mode === 'snowball' ? '❤️' + p.hp : p.score}
+      </div>`
+    ).join('');
+  }
+});
+
+function drawGame(st) {
+  // Háttér
+  if (st.mode === 'ships') {
+    ctx.fillStyle = '#0984e3';
+    ctx.fillRect(0, 0, 1280, 720);
+    ctx.fillStyle = '#636e72'; // Várfal
+    ctx.fillRect(0, 620, 1280, 100);
+  } else if (st.mode === 'space') {
+    ctx.fillStyle = '#0b0c10';
+    ctx.fillRect(0, 0, 1280, 720);
+  } else {
+    ctx.fillStyle = '#dfe6e9';
+    ctx.fillRect(0, 0, 1280, 720);
+  }
+
+  // Ellenségek (hajók / űrhajók)
+  st.enemies.forEach(e => {
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    ctx.font = e.type === 'big' ? '76px serif' : '48px serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(st.mode === 'ships' ? (e.type === 'big' ? '🚢' : '⛵') : (e.type === 'big' ? '🛸' : '👾'), 0, 0);
+
+    // HP csík
+    const bw = e.type === 'big' ? 80 : 50;
+    ctx.fillStyle = '#333';
+    ctx.fillRect(-bw/2, -e.r - 14, bw, 8);
+    ctx.fillStyle = '#ff6b6b';
+    ctx.fillRect(-bw/2, -e.r - 14, bw * Math.max(0, e.hp / e.maxHp), 8);
+    ctx.restore();
+  });
+
+  // Lövedékek
+  st.bullets.forEach(b => {
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+    ctx.fillStyle = st.mode === 'snowball' ? '#ffffff' : b.color;
+    ctx.fill();
+    if (st.mode === 'snowball') {
+      ctx.strokeStyle = '#74b9ff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  });
+
+  // Játékosok
+  Object.values(st.players).forEach(p => {
+    if (st.mode === 'snowball' && p.hp <= 0) return;
+
+    ctx.save();
+    ctx.translate(p.x, p.y);
+
+    // Ágyúcső
+    ctx.save();
+    ctx.rotate(p.angle);
+    ctx.fillStyle = p.mascot.color;
+    ctx.fillRect(0, -10, 44, 20);
+    ctx.restore();
+
+    // Kabala
+    ctx.beginPath();
+    ctx.arc(0, 0, 32, 0, Math.PI * 2);
+    ctx.fillStyle = st.mode === 'space' ? '#2d3436' : '#fff';
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = p.mascot.color;
+    ctx.stroke();
+
+    ctx.font = '38px serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(p.mascot.emoji, 0, 2);
+
+    // Pontszám vagy élet
+    ctx.font = 'bold 24px system-ui';
+    ctx.fillStyle = st.mode === 'snowball' ? '#2d3436' : '#fff';
+    const label = st.mode === 'snowball' ? `❄️${p.hp}` : `${p.score}`;
+    ctx.fillText(label, 0, st.mode === 'space' ? -46 : 48);
+
+    ctx.restore();
+  });
+}
+</script>
+</body>
+</html>
