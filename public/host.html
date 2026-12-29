@@ -28,11 +28,12 @@
     <button class="btn-mode" data-mode="snowball">❄️</button>
   </div>
   <div style="font-size: 28px; margin: 10px 0;">
-    ⏱️ <span id="durVal">60</span> mp<br>
-    <input id="durRange" type="range" min="30" max="180" step="15" value="60">
-  </div>
-  <div class="players" id="playerList"></div>
-  <button class="btn-start" id="startBtn">▶ START</button>
+  ⏱️ <span id="durVal">60</span> mp<br>
+  <input id="durRange" type="range" min="30" max="300" step="15" value="60">
+</div>
+<div style="font-size: 28px; margin: 10px 0;">
+  🚀 <span id="spdVal">2</span> / 5<br>
+  <input id="spdRange" type="range" min="1" max="5" step="1" value="2">
 </div>
 
 <div id="timer" class="hud-timer">60</div>
@@ -59,6 +60,18 @@ document.querySelectorAll('.btn-mode').forEach(btn => {
   };
 });
 
+const spdRange = document.getElementById('spdRange');
+const spdVal = document.getElementById('spdVal');
+spdRange.oninput = () => spdVal.textContent = spdRange.value;
+
+document.getElementById('startBtn').onclick = () => {
+  socket.emit('startGame', {
+    mode: selectedMode,
+    duration: durRange.value,
+    speedLevel: spdRange.value
+  });
+};
+ 
 const durRange = document.getElementById('durRange');
 const durVal = document.getElementById('durVal');
 durRange.oninput = () => durVal.textContent = durRange.value;
