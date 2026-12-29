@@ -26,6 +26,7 @@ let state = {
   mode: 'ships',  // ships | space | snowball
   duration: 60,
   timeLeft: 60,
+  speedLevel: 2,  // 1-től 5-ig
   players: {},    // socketId -> playerObj
   enemies: [],
   bullets: []
@@ -69,6 +70,8 @@ function resetPlayersForMode() {
 }
 
 function spawnEnemy() {
+  const speedMult = [0.6, 1.0, 1.45, 1.9, 2.5][Math.max(0, Math.min(4, state.speedLevel - 1))];
+
   if (state.mode === 'ships') {
     const isBig = Math.random() < 0.35;
     const fromLeft = Math.random() < 0.5;
@@ -78,7 +81,7 @@ function spawnEnemy() {
       type: isBig ? 'big' : 'small',
       x: fromLeft ? -80 : GAME_W + 80,
       y: 160 + lane * 120,
-      vx: (fromLeft ? 1 : -1) * (isBig ? 1.5 : 2.8),
+      vx: (fromLeft ? 1 : -1) * (isBig ? 1.5 : 2.8) * speedMult,
       vy: 0,
       hp: isBig ? 75 : 25,
       maxHp: isBig ? 75 : 25,
@@ -91,8 +94,8 @@ function spawnEnemy() {
       type: isBig ? 'big' : 'small',
       x: 120 + Math.random() * (GAME_W - 240),
       y: 220 + Math.random() * (GAME_H - 300),
-      vx: (Math.random() - 0.5) * 2.2,
-      vy: (Math.random() - 0.5) * 1.4,
+      vx: (Math.random() - 0.5) * 2.2 * speedMult,
+      vy: (Math.random() - 0.5) * 1.4 * speedMult,
       hp: isBig ? 75 : 25,
       maxHp: isBig ? 75 : 25,
       r: isBig ? 44 : 28
@@ -107,9 +110,10 @@ function stopGame() {
   io.emit('state', state);
 }
 
-function startGame(mode, duration) {
+function startGame(mode, duration, speedLevel) {
   state.mode = mode || 'ships';
   state.duration = Math.max(15, Math.min(300, Number(duration) || 60));
+  state.speedLevel = Math.max(1, Math.min(5, Number(speedLevel) || 2));
   state.timeLeft = state.duration;
   state.phase = 'playing';
   state.enemies = [];
