@@ -172,7 +172,8 @@ function startGame(mode, duration, speedLevel) {
     // Ellenségek mozgása / spawn
     if (state.mode !== 'snowball') {
       spawnTimer++;
-      if (spawnTimer > 55 && state.enemies.length < 7) {
+      const spawnDelay = Math.max(25, 65 - state.speedLevel * 8);
+      if (spawnTimer > spawnDelay && state.enemies.length < 7) {
         spawnEnemy();
         spawnTimer = 0;
       }
@@ -284,9 +285,9 @@ io.on('connection', (socket) => {
     if (typeof data.fire === 'boolean') p.inputFire = data.fire;
   });
 
-  socket.on('startGame', ({ mode, duration }) => {
+  socket.on('startGame', ({ mode, duration, speedLevel }) => {
     if (Object.keys(state.players).length === 0) return;
-    startGame(mode, duration);
+    startGame(mode, duration, speedLevel);
   });
 
   socket.on('backToLobby', () => {
